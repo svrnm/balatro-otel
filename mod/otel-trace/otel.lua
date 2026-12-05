@@ -401,7 +401,8 @@ function backends.curl()
     discard = cb
   else
     assert(ffi.os ~= "Windows", "no FFI callbacks")
-    sink = assert(ffi.C.fopen("/dev/null", "wb"), "no null device")
+    sink = ffi.C.fopen("/dev/null", "wb")
+    assert(sink ~= nil, "no null device") -- a NULL cdata is truthy, so compare
   end
   local TIMEOUT_OPT, NOSIGNAL, RESPONSE_CODE = 13, 99, 0x200002
   local long = ffi.typeof("long")
