@@ -331,12 +331,12 @@ function backends.cfnetwork()
       local status = tonumber(C.CFReadStreamGetStatus(stream))
       if status == ERROR then return stream_error(stream) end
       if status == AT_END then break end
+      -- checked every pass, so a response that keeps streaming can't hold the thread
+      if socket.gettime() > deadline then return "timeout" end
       if C.CFReadStreamHasBytesAvailable(stream) ~= 0 then
         local n = tonumber(C.CFReadStreamRead(stream, buf, 4096))
         if n < 0 then return stream_error(stream) end
         if n == 0 then break end
-      elseif socket.gettime() > deadline then
-        return "timeout"
       else
         socket.sleep(0.02)
       end
@@ -388,11 +388,24 @@ function backends.curl()
     if ok then lib = l break end
   end
   assert(lib, "libcurl not found")
-  local sink = assert(ffi.C.fopen(ffi.os == "Windows" and "NUL" or "/dev/null", "wb"), "no null device")
   local URL, POSTFIELDS, POSTFIELDSIZE, HTTPHEADER, WRITEDATA = 10002, 10015, 60, 10023, 10001
+  local WRITEFUNCTION = 20011
+  -- The response body is discarded. Where the FFI has callbacks, a callback does it: libcurl's
+  -- default writer would fwrite to a FILE * from LuaJIT's C runtime, which on Windows may not be
+  -- libcurl's (https://curl.se/libcurl/c/CURLOPT_WRITEDATA.html). iOS has no FFI callbacks, so
+  -- there the default writer gets the null device; there LuaJIT and libcurl share libc.
+  local discard, sink
+  local ok, cb = pcall(ffi.cast, "size_t (*)(char *, size_t, size_t, void *)",
+    function(_, size, n) return size * n end)
+  if ok then
+    discard = cb
+  else
+    assert(ffi.os ~= "Windows", "no FFI callbacks")
+    sink = assert(ffi.C.fopen("/dev/null", "wb"), "no null device")
+  end
   local TIMEOUT_OPT, NOSIGNAL, RESPONSE_CODE = 13, 99, 0x200002
   local long = ffi.typeof("long")
-  return function(url, body, headers)
+  local function post(url, body, headers)
     local h = lib.curl_easy_init()
     if h == nil then return "curl_easy_init failed" end
     local list
@@ -401,7 +414,11 @@ function backends.curl()
     lib.curl_easy_setopt(h, POSTFIELDSIZE, long(#body))
     lib.curl_easy_setopt(h, POSTFIELDS, body)
     lib.curl_easy_setopt(h, HTTPHEADER, list)
-    lib.curl_easy_setopt(h, WRITEDATA, sink)
+    if discard then
+      lib.curl_easy_setopt(h, WRITEFUNCTION, discard)
+    else
+      lib.curl_easy_setopt(h, WRITEDATA, sink)
+    end
     lib.curl_easy_setopt(h, TIMEOUT_OPT, long(TIMEOUT))
     lib.curl_easy_setopt(h, NOSIGNAL, long(1))
     local res, result = lib.curl_easy_perform(h)
@@ -416,6 +433,9 @@ function backends.curl()
     lib.curl_slist_free_all(list)
     return result
   end
+  -- LuaJIT can't enter a callback from a C call made by compiled code ("bad callback")
+  if discard and jit then jit.off(post) end
+  return post
 end
 
 local post_https, https_error, reported

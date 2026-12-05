@@ -10,10 +10,12 @@ local backend = os.getenv("OTEL_TEST_BACKEND")
 if backend == "" then backend = nil end
 
 function love.load()
-  local jobs, reply = love.thread.newChannel(), love.thread.newChannel()
+  local jobs = love.thread.newChannel()
   local worker = love.thread.newThread(otel.WORKER)
   worker:start(jobs, backend)
   for url in (os.getenv("OTEL_TEST_URLS") or ""):gmatch("%S+") do
+    -- a channel per job, so a reply that comes after the 60 s wait can't count for the next URL
+    local reply = love.thread.newChannel()
     local t0 = love.timer.getTime()
     jobs:push({ url = url, body = '{"resourceSpans":[]}', reply = reply })
     local result = reply:demand(60)
