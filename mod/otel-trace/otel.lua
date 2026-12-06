@@ -255,8 +255,8 @@ end
 --   cfnetwork  Apple's CFNetwork through the FFI (macOS and iOS, where LÖVE 11.5 has no `https`)
 --   curl       libcurl through the FFI (Linux and other desktops without `https`)
 -- All three verify the server certificate against the system's trusted roots. iOS LuaJIT has
--- no FFI callbacks, so the FFI backends avoid them: CFNetwork's read stream is polled, and curl
--- writes the response body to the null device.
+-- no FFI callbacks, so CFNetwork's read stream is polled, and curl writes the response body to
+-- the null device (on Windows, where a FILE* can't cross CRTs, it discards via a callback).
 M.WORKER = [==[
 require "love.thread"
 local channel, prefer = ...
@@ -387,8 +387,16 @@ function backends.curl()
     if ok then lib = l break end
   end
   assert(lib, "libcurl not found")
-  local sink = assert(ffi.C.fopen(ffi.os == "Windows" and "NUL" or "/dev/null", "wb"), "no null device")
-  local URL, POSTFIELDS, POSTFIELDSIZE, HTTPHEADER, WRITEDATA = 10002, 10015, 60, 10023, 10001
+  local URL, POSTFIELDS, POSTFIELDSIZE, HTTPHEADER = 10002, 10015, 60, 10023
+  -- A FILE* from LuaJIT's CRT must not reach a Windows libcurl DLL's fwrite, so Windows (which
+  -- has FFI callbacks) discards through a callback; elsewhere the null device needs none.
+  local sink_opt, sink = 10001, nil -- CURLOPT_WRITEDATA
+  if ffi.os == "Windows" then
+    sink_opt = 20011 -- CURLOPT_WRITEFUNCTION
+    sink = ffi.cast("size_t (*)(char *, size_t, size_t, void *)", function(_, size, n) return size * n end)
+  else
+    sink = assert(ffi.C.fopen("/dev/null", "wb"), "no null device")
+  end
   local TIMEOUT_OPT, NOSIGNAL, RESPONSE_CODE = 13, 99, 0x200002
   local long = ffi.typeof("long")
   return function(url, body, headers)
@@ -400,7 +408,7 @@ function backends.curl()
     lib.curl_easy_setopt(h, POSTFIELDSIZE, long(#body))
     lib.curl_easy_setopt(h, POSTFIELDS, body)
     lib.curl_easy_setopt(h, HTTPHEADER, list)
-    lib.curl_easy_setopt(h, WRITEDATA, sink)
+    lib.curl_easy_setopt(h, sink_opt, sink)
     lib.curl_easy_setopt(h, TIMEOUT_OPT, long(TIMEOUT))
     lib.curl_easy_setopt(h, NOSIGNAL, long(1))
     local res, result = lib.curl_easy_perform(h)
