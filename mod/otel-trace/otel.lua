@@ -331,12 +331,11 @@ function backends.cfnetwork()
       local status = tonumber(C.CFReadStreamGetStatus(stream))
       if status == ERROR then return stream_error(stream) end
       if status == AT_END then break end
+      if socket.gettime() > deadline then return "timeout" end
       if C.CFReadStreamHasBytesAvailable(stream) ~= 0 then
         local n = tonumber(C.CFReadStreamRead(stream, buf, 4096))
         if n < 0 then return stream_error(stream) end
         if n == 0 then break end
-      elseif socket.gettime() > deadline then
-        return "timeout"
       else
         socket.sleep(0.02)
       end
