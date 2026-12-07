@@ -90,7 +90,8 @@ docker run --rm -v "$PWD/telemetry:/telemetry" otel/weaver:v0.28.0 registry chec
 
 `tests/export` runs the export thread in LÖVE (the game's own, since the tests above have no
 threads or sockets) and prints what each endpoint answered, to check HTTP and each HTTPS backend; how
-to run it is at the top of its `main.lua`.
+to run it is at the top of its `main.lua`. CI runs `tests/export/ci.sh`: HTTP, HTTPS through libcurl
+with a trusted and an untrusted certificate, and the timeout for a `lua-https` request that hangs.
 
 CI also validates both tests' emitted payloads with Weaver live-check, checks the generated scoring
 reference for drift, and shows the registry diff against the base commit. To regenerate the reference:

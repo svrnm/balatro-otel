@@ -271,12 +271,32 @@ end
 
 local backends = {}
 
+-- lua-https has no timeout, so requests run on a helper thread and this one waits at most TIMEOUT.
+-- A request that never returns leaves the helper stuck; until it is free again, exports fail fast
+-- instead of queueing behind it. Each request has its own reply channel, so a late answer is dropped.
 function backends.lua_https()
-  local https = require "https"
-  return function(url, body, headers)
-    local ok, code, resp = pcall(https.request, url, { method = "POST", data = body, headers = headers })
-    if not ok then return tostring(code) end
-    if code == 0 then return tostring(resp) end -- lua-https reports connection failures as status 0
+  require "https"
+  local requests = love.thread.newChannel()
+  love.thread.newThread [[
+    local requests = ...
+    local https = require "https"
+    while true do
+      local job = requests:demand()
+      local ok, code, resp = pcall(https.request, job.url, { method = "POST", data = job.body,
+        headers = { ["content-type"] = "application/json", ["content-length"] = tostring(#job.body) } })
+      if not ok then code = tostring(code)
+      elseif code == 0 then code = tostring(resp) end -- lua-https reports connection failures as status 0
+      job.reply:push(code)
+    end
+  ]]:start(requests)
+  local pending -- reply channel of a request that timed out and may still be running
+  return function(url, body)
+    if pending and pending:getCount() == 0 then return "timeout (earlier request still running)" end
+    pending = nil
+    local reply = love.thread.newChannel()
+    requests:push({ url = url, body = body, reply = reply })
+    local code = reply:demand(TIMEOUT)
+    if code == nil then pending = reply return "timeout" end
     return code
   end
 end
@@ -475,7 +495,7 @@ local function send(path, body)
   if not worker then
     channel = love.thread.newChannel()
     worker = love.thread.newThread(M.WORKER)
-    worker:start(channel, M.https_backend)
+    worker:start(channel)
   end
   local err = worker:getError()
   if err then return print("[otel] export thread died: " .. err) end
