@@ -14,7 +14,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # Weaver compares the registry with the base commit.
-      - run: sudo apt-get install -y luajit zip python3-venv love
+      - run: sudo apt-get update && sudo apt-get install -y luajit zip python3-venv love
       - name: Lua syntax (LuaJIT, like the game)
         run: for f in mod/otel-trace/*.lua telemetry/chaos/otel-chaos/*.lua; do luajit -b "$f" /dev/null; done
       - name: Offline exporter test
