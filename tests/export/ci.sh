@@ -11,10 +11,10 @@ for name in trusted untrusted; do
 done
 sudo cp "$dir/trusted.crt" /usr/local/share/ca-certificates/otel-export-test.crt
 sudo update-ca-certificates >/dev/null
-python3 tests/export/server.py 8080 &
-python3 tests/export/server.py 8443 "$dir/trusted.crt" "$dir/trusted.key" &
-python3 tests/export/server.py 8444 "$dir/untrusted.crt" "$dir/untrusted.key" &
-trap 'kill $(jobs -p)' EXIT
+python3 tests/export/server.py 8080 & pids=$!
+python3 tests/export/server.py 8443 "$dir/trusted.crt" "$dir/trusted.key" & pids="$pids $!"
+python3 tests/export/server.py 8444 "$dir/untrusted.crt" "$dir/untrusted.key" & pids="$pids $!"
+trap 'kill $pids' EXIT
 sleep 1
 export SDL_VIDEODRIVER=dummy
 
