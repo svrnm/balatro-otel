@@ -1,7 +1,7 @@
 # Bot instrumentation
 
-Unreleased version 0.4.0 instruments the Python test player and the optional BalatroBot Lua API
-server. The 0.3.0 release remains unchanged. The generated [signal reference](bot-signals.md)
+Since version 0.4.0, the Python test player and the optional BalatroBot Lua API server are
+instrumented. The generated [signal reference](bot-signals.md)
 defines the custom operations and imported RPC signals.
 
 ## What appears in the backend

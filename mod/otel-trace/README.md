@@ -46,6 +46,9 @@ it finds (the log says which: `[otel] HTTPS export via ...`):
 | `cfnetwork`: Apple's CFNetwork | macOS and iOS |
 | `curl`: libcurl | Linux and other systems with libcurl installed |
 
+Tested on macOS and iOS, and on Linux in CI. Not yet tested on Windows or
+Android: if you use HTTPS there, please [report](https://github.com/svrnm/balatro-otel/issues) whether it works.
+
 The environment variable takes precedence over the in-game setting:
 
 | Environment variable | Default | Meaning |
